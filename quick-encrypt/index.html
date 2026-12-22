@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<!-- Change this on every edit to the page. Copies already open compare it with the live page and refresh. -->
+<meta name="page-version" content="2026-12-22b" />
 <title>SN3 — Quick Encrypt</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -281,6 +283,75 @@ function buildEnvelope(items, from, agent) {
 let lastEnvelope = "";
 let lastFilename = "";
 
+// ---- stay up to date -------------------------------------------------------
+// A tab left open keeps running the version it loaded. This compares it with the live page when
+// someone comes back to it, starts another, or sends. Names and labels survive the refresh; a
+// secret is never stored, so it has to be pasted again.
+const PAGE_VERSION = document.querySelector('meta[name="page-version"]').content;
+const KEEP = "qe-keep", TRIED = "qe-refreshed-for";
+const store = {
+  get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch { return false; } },
+  remove: (k) => { try { sessionStorage.removeItem(k); } catch {} },
+};
+
+// The live version when it's newer than this one, or null. Anything that goes wrong counts as up to date.
+async function newerVersion() {
+  try {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 4000);
+    const res = await fetch(location.pathname, { cache: "no-store", signal: stop.signal });
+    const html = res.ok ? await res.text() : "";
+    clearTimeout(timer);
+    const live = (html.match(/<meta name="page-version" content="([^"]+)"/) || [])[1];
+    // Refresh once for each new version, so a slow cache can never trap someone in a loop.
+    return live && live !== PAGE_VERSION && store.get(TRIED) !== live ? live : null;
+  } catch { return null; }
+}
+function refreshTo(version) {
+  if (!store.set(TRIED, version)) return false;
+  store.set(KEEP, JSON.stringify({
+    from: document.getElementById("fromName").value,
+    agent: document.getElementById("agentName").value,
+    labels: [...rowsEl.querySelectorAll(".label-in")].map(e => e.value),
+  }));
+  location.reload();
+  return true;
+}
+function restoreKept() {
+  const raw = store.get(KEEP);
+  store.remove(KEEP);
+  if (!raw) return;
+  try {
+    const kept = JSON.parse(raw);
+    document.getElementById("fromName").value = kept.from || "";
+    document.getElementById("agentName").value = kept.agent || "";
+    const labels = kept.labels || [];
+    while (rowsEl.querySelectorAll(".secret-row").length < labels.length) addRow();
+    rowsEl.querySelectorAll(".label-in").forEach((e, i) => { e.value = labels[i] || ""; });
+  } catch {}
+}
+const onForm = () => !document.getElementById("formView").classList.contains("hidden");
+const secretTyped = () => [...rowsEl.querySelectorAll(".secret-in")].some(e => e.value.trim());
+async function refreshIfIdle() {
+  if (!onForm() || secretTyped()) return;
+  const live = await newerVersion();
+  if (live && onForm() && !secretTyped()) refreshTo(live);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshIfIdle(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) refreshIfIdle(); });
+restoreKept();
+
+function askToRefresh(version) {
+  showError("This page was updated while you had it open, and nothing has been sent yet. Refresh it, paste your secret again, and send. Your name and labels will still be here. ");
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "Refresh now";
+  b.className = "block mt-3 mono text-xs uppercase tracking-widest font-semibold border-2 border-[#8E2A1E] px-4 py-2";
+  b.addEventListener("click", () => refreshTo(version));
+  formError.appendChild(b);
+}
+
 async function submit() {
   const btn = document.getElementById("submitBtn");
   formError.classList.add("hidden");
@@ -307,6 +378,8 @@ async function submit() {
   }
 
   btn.disabled = true;
+  const live = await newerVersion();
+  if (live) return askToRefresh(live);
   document.getElementById("submitLabel").innerHTML = 'Encrypting <span class="inline-block spin-slow">◠</span>';
 
   try {
@@ -402,6 +475,7 @@ document.getElementById("againBtn").addEventListener("click", () => {
   btn.disabled = false;
   document.getElementById("submitLabel").innerHTML = "Encrypt &amp; Send &rarr;";
   window.scrollTo({ top: 0, behavior: "smooth" });
+  refreshIfIdle();
 });
 
 function flash(id, text) {
