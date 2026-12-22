@@ -71,11 +71,6 @@ const SUPPORT_EMAIL = "info@sn3group.ai";
 const SUPPORT_URL = "https://support.strategyninjas.ai/ai-employee-support-page";
 const BEST_PRACTICES_URL = "https://www.sn3group.ai/ai-employee-best-practices";
 
-// The start button opens the Telegram app. Browsers can't tell whether it's installed,
-// so the download link always sits right under the button as the fallback.
-const TELEGRAM_APP_URL = "tg://";
-const TELEGRAM_DOWNLOAD_URL = "https://telegram.org/apps";
-
 // ============================================================================
 // SMALL PIECES
 // ============================================================================
@@ -149,9 +144,6 @@ function App() {
     if (!setupOk) return;
     setGenerated(true);
     setTimeout(() => { const el = document.getElementById("runofshow"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
-    // Hand off to the Telegram app. If it isn't installed nothing opens, and the
-    // download link under the button covers that.
-    window.location.href = TELEGRAM_APP_URL;
   };
 
   const submit = async () => {
@@ -227,7 +219,7 @@ function App() {
           </div>
           <h1 className="text-4xl md:text-6xl mb-4">Launch day.</h1>
           <p className="text-ink/75 text-base md:text-lg leading-relaxed">
-            Today we'll get you into Telegram with your AI Employee, get your subscription set up, and show you where to get help. Start by telling us who we're launching.
+            We'll go over the best practices for your AI Employee, get your subscription set up, and show you where to get help. Start by telling us who we're launching.
           </p>
         </div>
 
@@ -251,22 +243,10 @@ function App() {
             <p className="text-xs text-ink/50 mt-1.5">We'll send your launch confirmation here.</p>
           </div>
 
-          {/* Pre-flight */}
-          <div className="mt-6 border-2 border-ink bg-accentSoft p-5">
-            <div className="mono text-[11px] uppercase tracking-widest font-semibold text-ink/70 mb-3">Before we start</div>
-            <ul className="text-sm text-ink/80 space-y-2.5 list-disc list-inside">
-              <li>The button below opens <span className="font-semibold">Telegram</span>. Find {agent}'s chat and tap <span className="font-semibold">Start</span>. From there, {agent} walks you through everything, including connecting your tools.</li>
-              <li>Have your app logins handy (email, calendar, CRM) so you can approve connections when {agent} asks.</li>
-            </ul>
-          </div>
-
           <button onClick={generate} disabled={!setupOk}
             className="mt-6 w-full display font-black text-sm uppercase tracking-widest bg-accent text-ink border-2 border-ink px-6 py-4 shadow-brut hover:shadow-brut-hover hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:bg-ink/10 disabled:text-ink/30 disabled:shadow-none disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:translate-y-0 transition-all">
-            {generated ? "Open Telegram again →" : "Open Telegram & start →"}
+            Start →
           </button>
-          <p className="text-center text-xs text-ink/55 mt-3">
-            Don't have Telegram yet? <a href={TELEGRAM_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="underline font-semibold hover:text-accent">Download it here →</a>
-          </p>
         </section>
 
         {!generated && (

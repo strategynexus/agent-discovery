@@ -72,8 +72,21 @@
     <div class="mono text-[11px] text-accent uppercase tracking-[0.25em] font-semibold mb-3">Encrypted in your browser</div>
     <h1 class="text-5xl mb-4">Lock a secret.</h1>
     <p class="serif text-lg text-ink/75 leading-snug mb-8 max-w-xl">
-      Label what each secret is, paste the value, and hit encrypt. Everything is scrambled on your device before it's sent &mdash; only the SN3 team can read it. Add as many as you need.
+      Tell us who you are, label what each secret is, paste the value, and hit encrypt. Everything is scrambled on your device before it's sent &mdash; only the SN3 team can read it. Add as many as you need.
     </p>
+
+    <div class="grid sm:grid-cols-2 gap-4 mb-8">
+      <div>
+        <label for="fromName" class="block mono text-[11px] uppercase tracking-widest font-semibold text-ink/70 mb-1">Your name <span class="text-accent">*</span></label>
+        <input id="fromName" type="text" maxlength="60" autocomplete="name"
+          class="w-full bg-card border-2 border-ink px-3 py-2 text-sm" placeholder="e.g. Mike Smith" />
+      </div>
+      <div>
+        <label for="agentName" class="block mono text-[11px] uppercase tracking-widest font-semibold text-ink/70 mb-1">Your AI Employee's name <span class="text-accent">*</span></label>
+        <input id="agentName" type="text" maxlength="60" autocomplete="off"
+          class="w-full bg-card border-2 border-ink px-3 py-2 text-sm" placeholder="e.g. Atlas" />
+      </div>
+    </div>
 
     <div id="rows" class="space-y-5"></div>
 
@@ -90,7 +103,7 @@
     </button>
 
     <p class="mono text-[11px] text-ink/50 mt-5 leading-relaxed">
-      🔒 Each value is encrypted with the SN3 public key (RSA-OAEP, SHA-256) before it leaves this page. The labels stay in plain text so the team knows what each secret is. We never see the raw values.
+      🔒 Each value is encrypted with the SN3 public key (RSA-OAEP, SHA-256) before it leaves this page. The names and labels stay in plain text so the team knows who sent it and what each secret is. We never see the raw values.
     </p>
   </div>
 
@@ -185,7 +198,7 @@ function makeRow() {
   row.className = "secret-row border-l-2 border-accent pl-4";
   row.innerHTML = `
     <div class="flex items-center justify-between mb-1">
-      <label class="mono text-[11px] uppercase tracking-widest font-semibold text-ink/70">What is this?</label>
+      <label class="mono text-[11px] uppercase tracking-widest font-semibold text-ink/70">What is this? <span class="text-accent">*</span></label>
       <button type="button" class="remove-btn mono text-[11px] text-ink/40 hover:text-[#C0392B] transition-colors">✕ remove</button>
     </div>
     <input type="text" class="label-in w-full bg-card border-2 border-ink px-3 py-2 text-sm mb-2"
@@ -241,13 +254,19 @@ function centerLine(t) {
   const pad = Math.max(0, Math.floor((72 - t.length) / 2));
   return " ".repeat(pad) + t;
 }
-function buildEnvelope(items) {
+// One line of plain text: no line breaks or repeated spaces.
+const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+
+function buildEnvelope(items, from, agent) {
   const HEAVY = "=".repeat(72), LIGHT = "-".repeat(72);
   const L = [];
   L.push(HEAVY, centerLine("SN QUICK ENCRYPT"), HEAVY, "");
   L.push("  Schema:            quick_encrypt_v1");
   L.push("  Encryption Key ID: " + KEY_ID);
   L.push("  Captured:          " + new Date().toString());
+  L.push("  From:              " + from);
+  L.push("  For agent:         " + agent);
   L.push("  Secrets:           " + items.length);
   L.push("", LIGHT, "  SECRETS  (each value RSA-OAEP encrypted, base64)", LIGHT, "");
   items.forEach((it, i) => {
@@ -266,15 +285,21 @@ async function submit() {
   const btn = document.getElementById("submitBtn");
   formError.classList.add("hidden");
 
+  const from = oneLine(document.getElementById("fromName").value);
+  const agent = oneLine(document.getElementById("agentName").value);
+  if (!from) return showError("Add your name so we know who this is from.", "fromName");
+  if (!agent) return showError("Add your AI Employee's name so we know who this is for.", "agentName");
+
   const rows = [...rowsEl.querySelectorAll(".secret-row")];
   const collected = [];
   for (const r of rows) {
-    const label = r.querySelector(".label-in").value.trim();
+    const label = oneLine(r.querySelector(".label-in").value);
     const secret = r.querySelector(".secret-in").value;
     if (!secret.trim()) continue; // skip empty rows
     if (byteLen(secret) > MAX_LONG_SECRET_BYTES) {
       return showError(`One secret is over the 8,000-character limit (${byteLen(secret).toLocaleString()}). Split it across two rows.`);
     }
+    if (!label) return showError("Say what each secret is, for example \"Gmail app password\".", r.querySelector(".label-in"));
     collected.push({ label, secret });
   }
   if (collected.length === 0) {
@@ -289,8 +314,9 @@ async function submit() {
     for (const c of collected) {
       items.push({ label: c.label, enc_value: await encryptField(c.secret) });
     }
-    const envelope = buildEnvelope(items);
-    const filename = "quick-encrypt-" + stamp() + ".txt";
+    const envelope = buildEnvelope(items, from, agent);
+    const who = [slug(from), slug(agent)].filter(Boolean).join("-");
+    const filename = "quick-encrypt-" + stamp() + (who ? "-" + who : "") + ".txt";
     lastEnvelope = envelope;
     lastFilename = filename;
 
@@ -308,7 +334,12 @@ async function submit() {
         filename: filename,
         captured_at: new Date().toString(),
         count: items.length,
-        secrets: items,
+        submitted_by: from,
+        agent_name: agent,
+        // The team email prints these labels, so they also say who it's from and for.
+        // The document (envelope) keeps each label exactly as typed: the Hub can read
+        // setting names from it.
+        secrets: items.map(it => ({ label: `${it.label} (from ${from}, for ${agent})`, enc_value: it.enc_value })),
         envelope_txt: envelope,
         txtFilename: filename,
         txtContent: envelope,
@@ -326,13 +357,15 @@ async function submit() {
   }
 }
 
-function showError(msg) {
+function showError(msg, field) {
   formError.textContent = msg;
   formError.classList.remove("hidden");
   const btn = document.getElementById("submitBtn");
   btn.disabled = false;
   document.getElementById("submitLabel").innerHTML = "Encrypt &amp; Send &rarr;";
-  formError.scrollIntoView({ behavior: "smooth", block: "center" });
+  const el = typeof field === "string" ? document.getElementById(field) : field;
+  if (el) el.focus({ preventScroll: true });
+  (el || formError).scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function showDone(envelope, filename, count) {
